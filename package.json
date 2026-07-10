@@ -1,0 +1,22 @@
+{
+  "name": "discogs-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Governed record-identification agent against the Discogs API — hand-rolled agent loop, no framework.",
+  "scripts": {
+    "dev": "tsx src/loop.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.68.0",
+    "dotenv": "^17.2.3",
+    "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "@types/node": "^24.9.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.9.3"
+  }
+}
