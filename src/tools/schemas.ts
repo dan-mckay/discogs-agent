@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 
-export const getRelease: Anthropic.Tool = {
+const getRelease: Anthropic.Tool = {
   name: "get_release",
   description:
     "Return a Discogs release's full pressing-level data (tracklist, formats, labels, identifiers) for a given release_id, obtained from search results or a master version listing.",
@@ -17,7 +17,7 @@ export const getRelease: Anthropic.Tool = {
   },
 };
 
-export const getPriceSuggestions: Anthropic.Tool = {
+const getPriceSuggestions: Anthropic.Tool = {
   name: "get_price_suggestions",
   description:
     "Return suggested prices per condition grade (Mint, VG+, etc.) for a confirmed release_id - the appraisal step, called once identification is settled, not during disambiguation",
@@ -34,7 +34,7 @@ export const getPriceSuggestions: Anthropic.Tool = {
   },
 };
 
-export const searchReleases: Anthropic.Tool = {
+const searchReleases: Anthropic.Tool = {
   name: "search_releases",
   description:
     "Sends a messy description as a free-text query (Discogs's search does reasonable fuzzy matching). Returns a list of candidate releases — and each result already has an id field. The entry point.",
@@ -59,10 +59,7 @@ export const searchReleases: Anthropic.Tool = {
   },
 };
 
-// 4. get_master_versions — most demanding: required master_id plus several optional
-//    narrowing filters the model should reach for only when a master has too many pressings.
-//    input: { master_id: integer, country?: string, format?: string, page?: integer per_page?: integer }
-export const getMasterVersions: Anthropic.Tool = {
+const getMasterVersions: Anthropic.Tool = {
   name: "get_master_versions",
   description:
     "Returns a list of pressings, each with its own release_id. Can be narrowed down by country or format parameters. The most demanding call. Only reach for this when a master has too many pressings",
@@ -88,3 +85,10 @@ export const getMasterVersions: Anthropic.Tool = {
     required: ["master_id"],
   },
 };
+
+export const discogsTools: Anthropic.Tool[] = [
+  getRelease,
+  getPriceSuggestions,
+  searchReleases,
+  getMasterVersions,
+];
