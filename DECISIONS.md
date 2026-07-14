@@ -38,3 +38,31 @@ placeholder, not a tuned number — deliberately generous headroom for a
 task that should only ever need 1–3 tool calls. This is meant to be
 replaced by a cap set from real measured turn counts once the eval harness
 (Day 8–9) exists, not treated as a considered constant.
+
+---
+
+## Day 2 — Discogs plumbing in `src/discogs/`, not `src/tools/`
+
+**Decided:** the HTTP client + response types (`client.ts`, `types.ts`) live
+in `src/discogs/`. `src/tools/` holds only the Anthropic-facing schemas and
+executors.
+
+**Rejected alternative:** one combined file/directory under `src/tools/`.
+
+**Why:** PLAN.md §7 reserves `src/tools/` for code an interviewer would ask
+about. Plain REST plumbing has no agent-specific design in it — commodity
+code, not load-bearing.
+
+---
+
+## Day 2 — executors throw, `loop.ts` catches once at dispatch
+
+**Decided:** executors don't catch their own errors; `loop.ts`'s dispatch
+loop catches per tool_use block and sets `is_error: true` on failure.
+
+**Rejected alternative:** each executor catches and returns a formatted
+error string.
+
+**Why:** a plain string can't distinguish success from failure, so
+`is_error` needs errors to surface as errors, not strings. Catching once at
+dispatch avoids duplicating the same try/catch four times.
