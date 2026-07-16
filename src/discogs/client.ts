@@ -46,14 +46,33 @@ async function discogsGet<T>(
     if (value !== undefined) url.searchParams.set(key, String(value));
   }
 
-  const response = await fetch(url, { headers: authHeaders() });
+  //  Allow max 5 retries
+  for (let i = 0; i < 5; i++) {
+    const response = await fetch(url, { headers: authHeaders() });
 
-  if (!response.ok) {
-    const body = await response.text();
-    throw new DiscogsApiError(response.status, path, body);
+    if (response.ok) {
+      return (await response.json()) as T;
+    }
+
+    // Handle error not related to rate limit
+    if (response.status !== 429) {
+      const body = await response.text();
+      throw new DiscogsApiError(response.status, path, body);
+    }
+
+    const retryAfter = response.headers.get("Retry-After");
+    const delayMs = retryAfter
+      ? // either get the retry value from the headers per the http spec
+        Number(retryAfter) * 1000
+      : // or set delay to secs and double on each iteration and add jitter so
+        // calls to different endponts don't retry at the exact same instant
+        2 ** i * 1000 + Math.random() * 1000; // 1s, 2s, 4s, 8s, 16s + jitter
+
+    //  Sleep for the delay
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 
-  return (await response.json()) as T;
+  throw new DiscogsApiError(429, path, "exhausted retries");
 }
 
 export function searchReleases({

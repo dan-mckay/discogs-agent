@@ -7,26 +7,44 @@ import {
   searchDiscogsReleases,
   getDiscogsMasterVersions,
 } from "./tools/executors.js";
-import type {
-  GetReleaseInput,
-  GetPriceSuggestionsInput,
-  SearchReleasesInput,
-  GetMasterVersionsInput,
-} from "./tools/types.js";
+import {
+  GetReleaseInputSchema,
+  GetPriceSuggestionsInputSchema,
+  SearchReleasesInputSchema,
+  GetMasterVersionsInputSchema,
+} from "./tools/validation.js";
 
 config();
 
 const client = new Anthropic();
 
+// How many times the agent loop should run
+const MAX_ITERATIONS = 10;
+// Tracks name + args signatures of tool calls already made in a session —
+// catches the model repeating an identical call instead of trying something new
+const seenCalls = new Set<string>();
+
 const messages: Anthropic.MessageParam[] = [
   {
     role: "user",
-    content:
-      "I have a vinyl record. Artist is The Wolfe Tones, album title Let the People Sing, Irish pressing on Dolphin Records, catalog number NODATA 1CDX or similar printed on the label — can you identify the exact pressing and tell me what it's worth in VG+ condition?",
+    content: "Van Morrison, Astral Weeks, US 1968 original",
   },
 ];
 
-for (let i = 0; i < 10; i++) {
+const toolAlreadyCalled = (
+  toolUseId: string,
+): Anthropic.Messages.ToolResultBlockParam => {
+  return {
+    type: "tool_result",
+    tool_use_id: toolUseId,
+    content:
+      "You already called this exact tool with these exact arguments. Use the prior result, or change your approach.",
+    is_error: true,
+  };
+};
+
+let i = 0;
+for (; i < MAX_ITERATIONS; i++) {
   const requestParams = {
     model: "claude-sonnet-4-5-20250929",
     max_tokens: 1024,
@@ -40,7 +58,7 @@ for (let i = 0; i < 10; i++) {
 
   const response = await client.messages.create(requestParams);
 
-  // console.log(JSON.stringify(response, null, 2));
+  console.log(JSON.stringify(response, null, 2));
 
   messages.push({ role: "assistant", content: response.content });
 
@@ -67,29 +85,66 @@ for (let i = 0; i < 10; i++) {
       .filter((block) => block.type === "tool_use")
       .map(async (block): Promise<Anthropic.Messages.ToolResultBlockParam> => {
         let content: string;
+        let signature: string;
         try {
           switch (block.name) {
-            case "get_release":
-              content = await getDiscogsRelease(block.input as GetReleaseInput);
+            case "get_release": {
+              const parsed = GetReleaseInputSchema.safeParse(block.input);
+              if (!parsed.success) {
+                throw new Error(`Invalid input: ${parsed.error.message}`);
+              }
+              signature = `${block.name}:${JSON.stringify(parsed.data)}`;
+              if (seenCalls.has(signature)) {
+                return toolAlreadyCalled(block.id);
+              }
+              content = await getDiscogsRelease(parsed.data);
               break;
-            case "get_price_suggestions":
-              content = await getDiscogsPriceSuggestions(
-                block.input as GetPriceSuggestionsInput,
+            }
+            case "get_price_suggestions": {
+              const parsed = GetPriceSuggestionsInputSchema.safeParse(
+                block.input,
               );
+              if (!parsed.success) {
+                throw new Error(`Invalid input: ${parsed.error.message}`);
+              }
+              signature = `${block.name}:${JSON.stringify(parsed.data)}`;
+              if (seenCalls.has(signature)) {
+                return toolAlreadyCalled(block.id);
+              }
+              content = await getDiscogsPriceSuggestions(parsed.data);
               break;
-            case "search_releases":
-              content = await searchDiscogsReleases(
-                block.input as SearchReleasesInput,
+            }
+            case "search_releases": {
+              const parsed = SearchReleasesInputSchema.safeParse(block.input);
+              if (!parsed.success) {
+                throw new Error(`Invalid input: ${parsed.error.message}`);
+              }
+              signature = `${block.name}:${JSON.stringify(parsed.data)}`;
+              if (seenCalls.has(signature)) {
+                return toolAlreadyCalled(block.id);
+              }
+              content = await searchDiscogsReleases(parsed.data);
+              break;
+            }
+            case "get_master_versions": {
+              const parsed = GetMasterVersionsInputSchema.safeParse(
+                block.input,
               );
+              if (!parsed.success) {
+                throw new Error(`Invalid input: ${parsed.error.message}`);
+              }
+              signature = `${block.name}:${JSON.stringify(parsed.data)}`;
+              if (seenCalls.has(signature)) {
+                return toolAlreadyCalled(block.id);
+              }
+              content = await getDiscogsMasterVersions(parsed.data);
               break;
-            case "get_master_versions":
-              content = await getDiscogsMasterVersions(
-                block.input as GetMasterVersionsInput,
-              );
-              break;
+            }
             default:
               throw new Error(`Unknown tool: ${block.name}`);
           }
+
+          seenCalls.add(signature);
           return { type: "tool_result", tool_use_id: block.id, content };
         } catch (err) {
           return {
@@ -102,4 +157,8 @@ for (let i = 0; i < 10; i++) {
       }),
   );
   messages.push({ role: "user", content: results });
+}
+
+if (i === MAX_ITERATIONS) {
+  throw new Error(`Hit max iterations (${MAX_ITERATIONS}) without resolving!`);
 }
