@@ -14,7 +14,8 @@ import {
   GetMasterVersionsInputSchema,
 } from "./tools/validation.js";
 
-config();
+// Quiet flag gets rid of some spam logs
+config({ quiet: true });
 
 const client = new Anthropic();
 
@@ -27,7 +28,8 @@ const seenCalls = new Set<string>();
 const messages: Anthropic.MessageParam[] = [
   {
     role: "user",
-    content: "Van Morrison, Astral Weeks, US 1968 original",
+    // content: "Van Morrison, Astral Weeks, US 1968 original",
+    content: "Dark Side of the Moon, UK pressing, solid blue triangle",
   },
 ];
 
@@ -57,6 +59,8 @@ for (; i < MAX_ITERATIONS; i++) {
   // console.log(JSON.stringify(requestParams, null, 2));
 
   const response = await client.messages.create(requestParams);
+
+  console.log(JSON.stringify(response.usage));
 
   // console.log(JSON.stringify(response, null, 2));
 

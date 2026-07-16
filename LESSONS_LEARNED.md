@@ -110,3 +110,61 @@ extra latency. A shared limiter (token bucket / request queue ahead of
 implemented — the agent's own tool-call pattern doesn't currently fire 90
 concurrent requests, so this is a known gap rather than an active bug, worth
 naming honestly rather than claiming the storm was "survived cleanly."
+
+---
+
+## 2026-07-16 — Day 4: nightmare case hits 40.7k input tokens by turn 4 — the blowup is cumulative re-transmission, not a single big response
+
+**Setup:** `src/loop.ts` post-Day-3 hardening, `response.usage` logged per
+iteration. Prompt: "Dark Side of the Moon, UK pressing, solid blue triangle"
+— a master with hundreds of pressings, chosen to force a large
+`get_master_versions` call.
+
+**Observed — BEFORE (no context management):**
+
+| Turn | input_tokens | Δ from prior turn |
+|---|---|---|
+| 1 | 1,374 | — |
+| 2 | 7,603 | +6,229 |
+| 3 | 22,779 | +15,176 |
+| 4 | 40,703 | +17,924 |
+
+Correct release identified (1873013, UK 1st pressing, Harvest SHVL 804) on
+turn 4. The usage log captured tokens but not which tool was called each
+turn, so the two large deltas can't be attributed precisely to
+`get_master_versions` vs `get_release` after the fact — logging tool name
+alongside usage is a gap to fix before the next measurement, not just the
+token count.
+
+**Implication:** the Messages API is stateless — every request resends the
+full `messages` array, so a large `tool_result` isn't paid for once, it's
+re-transmitted and re-billed on every subsequent turn until something
+removes it from history. That's why deltas grow rather than plateau: turn 4
+pays for turn 2's and turn 3's results as well as its own. This reframes the
+Day 4 fix — it's not only "make one API response smaller," it's "control
+what stays resident in `messages` across turns" (trim tool-result payloads,
+force pagination/filtering so a full versions dump can't happen in one
+shot, and prune stale results once superseded).
+
+**Observed — AFTER lever #1 (`get_master_versions` capped at 50/page, refuses
+and nudges toward `country`/`format` when the total exceeds that with no
+filter given):**
+
+| Turn | input_tokens | Δ from prior turn |
+|---|---|---|
+| 1 | 1,374 | — |
+| 2 | 7,603 | +6,229 |
+| 3 | 14,038 | +6,435 |
+| 4 | 31,928 | +17,890 |
+
+Same correct identification (1873013). Turn 2 unchanged (that's
+`search_releases`, untouched by this fix). Turn 3's delta dropped from
++15,176 to +6,435 (-58%) — direct evidence the `get_master_versions` cap is
+working. Turn 4's delta barely moved (+17,924 → +17,890), which is itself
+useful evidence: it confirms that jump is `get_release`'s uncapped payload,
+not `get_master_versions`, and is the next lever to pull. Final total:
+40,703 → 31,928 input tokens (-22%) from this one change alone.
+
+**Observed — AFTER full fix (post `get_release` trimming + `src/context/`
+pruning):** TODO — rerun the same prompt once those land and paste the
+matching table here for the complete before/after.

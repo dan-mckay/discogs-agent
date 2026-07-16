@@ -4,11 +4,12 @@ import {
   searchReleases,
   getMasterVersions,
 } from "../discogs/client.js";
-import type {
+import {
   GetReleaseInput,
   GetPriceSuggestionsInput,
   SearchReleasesInput,
   GetMasterVersionsInput,
+  MASTER_VERSIONS_PAGE_CAP,
 } from "./validation.js";
 
 export const getDiscogsRelease = async (input: GetReleaseInput) => {
@@ -43,5 +44,16 @@ export const getDiscogsMasterVersions = async (
   };
 
   const masterVersions = await getMasterVersions(inputProps);
+
+  // This will be caught in the agent loop and processed as a tool_result error
+  if (
+    masterVersions.pagination.items > MASTER_VERSIONS_PAGE_CAP &&
+    !(input.country || input.format)
+  ) {
+    throw new Error(
+      `${masterVersions.pagination.items} found - narrow it down by using country or format input parameters.`,
+    );
+  }
+
   return JSON.stringify(masterVersions);
 };
