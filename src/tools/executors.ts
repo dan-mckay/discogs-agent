@@ -9,7 +9,7 @@ import type {
   GetPriceSuggestionsInput,
   SearchReleasesInput,
   GetMasterVersionsInput,
-} from "./types.js";
+} from "./validation.js";
 
 export const getDiscogsRelease = async (input: GetReleaseInput) => {
   const release = await getRelease(input.release_id);

@@ -1,0 +1,32 @@
+[
+  {
+    "description": "Old gatefold album by an Irish band called Horslips, called The Táin — inherited it, never sure where it was bought. There's a poster still folded up inside the sleeve, and the front cover has a fist shape die-cut right through it. The label on the record itself just says 'Oats'.",
+    "release_id": 1526130,
+    "difficulty": "easy",
+    "verification": "Horslips - The Táin, UK, Oats (MOO 5), 1973. Discogs notes confirm gatefold sleeve, lyric inner sleeve, poster, and die-cut closed-fist insert."
+  },
+  {
+    "description": "12 inch of Sinéad O'Connor's Nothing Compares 2 U, a European pressing on Chrysalis/Ensign I think. The labels on the record itself are black. Back cover has a cheeky dedication printed on it, something like 'dedicated to Le Pack Of Fags'.",
+    "release_id": 841402,
+    "difficulty": "medium",
+    "verification": "Sinéad O'Connor - Nothing Compares 2 U, Europe 12\" Maxi-Single, Chrysalis/Ensign (613 006), 1990. Discogs notes on the near-identical sibling release (r7084644) explicitly distinguish this one as 'has black labels' — the disambiguating detail is only visible by comparing the two entries."
+  },
+  {
+    "description": "Thin Lizzy's Jailbreak on Vertigo, I'm fairly sure it's a German import — not a gatefold, just a single die-cut sleeve with a separate picture insert behind it. Catalogue number on the label starts with 6360.",
+    "release_id": 8348672,
+    "difficulty": "medium",
+    "verification": "Thin Lizzy - Jailbreak, Germany, Vertigo (6360 130), 1976. Discogs notes confirm 'single die-cut sleeve with picture insert' — distinguishes from the UK gatefold pressing of the same album (see next case, same master_id 52823)."
+  },
+  {
+    "description": "Original UK pressing of Thin Lizzy's Jailbreak on Vertigo — proper gatefold, matte finish sleeve. Catalogue number starts with 9102. Vague memory of a 'Super De Luxe' sticker on it once, long gone now.",
+    "release_id": 398776,
+    "difficulty": "medium",
+    "verification": "Thin Lizzy - Jailbreak, UK, Vertigo (9102 008), 1976-03-26. Discogs notes confirm die-cut Unipak gatefold matte sleeve; 'Super De Luxe' is a listed Price Code identifier. Same master_id (52823) as the German pressing above — tests country disambiguation within one master."
+  },
+  {
+    "description": "US pressing of Van Morrison's Astral Weeks, the original from '68, not a reissue. Green labels with a boxed 'W7' logo. Side A label says 'Part 1', side B says 'Part 2'. On Warner Bros-Seven Arts.",
+    "release_id": 3536289,
+    "difficulty": "medium",
+    "verification": "Van Morrison - Astral Weeks, US, Warner Bros. - Seven Arts Records (WS 1768), 1968-12. Discogs notes confirm green labels with boxed 'W7' logo, and Side A/B labeled 'Part 1'/'Part 2' — distinguishes from the 2009 reissue (catalog R1 1768) and the UK pressing (same catalog, different label design)."
+  }
+]

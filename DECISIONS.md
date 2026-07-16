@@ -66,3 +66,72 @@ error string.
 **Why:** a plain string can't distinguish success from failure, so
 `is_error` needs errors to surface as errors, not strings. Catching once at
 dispatch avoids duplicating the same try/catch four times.
+
+---
+
+## Day 3 — Zod schemas replace the plain interfaces in `src/tools/`
+
+**Decided:** `src/tools/types.ts` is deleted; `src/tools/validation.ts`
+holds a `z.object(...)` schema per tool plus a type inferred from it
+(`z.infer<typeof Schema>`), and `loop.ts` calls `.safeParse()` on each
+`tool_use` block's `input` before dispatching to an executor.
+
+**Rejected alternative:** keeping the plain TS interfaces and casting
+`block.input as GetReleaseInput` as before.
+
+**Why:** the Anthropic API's `input_schema` on a tool is a hint to the
+model, not an enforced contract — a cast trusts unvalidated model output.
+Zod validates the actual runtime shape; a failed parse becomes an
+`is_error: true` tool_result fed back to the model instead of a crash or
+silently wrong data.
+
+---
+
+## Day 3 — retry only on 429, exponential backoff + jitter, seconds not ms
+
+**Decided:** `discogsGet` retries only `response.status === 429` (other
+non-ok statuses throw immediately, unretried), up to 5 attempts, sleeping
+`Retry-After` if present or `2 ** i * 1000 + jitter` ms otherwise.
+
+**Rejected alternative:** retrying every non-ok status; a sub-second base
+delay (100ms-order).
+
+**Why:** retrying a 404 or other permanent failure wastes calls for
+nothing. The delay base is seconds, not ms, because Discogs' authenticated
+limit (60/min) is a moving 60-second window, not a fixed-interval reset —
+confirmed via Discogs' own API docs, which also confirm no `Retry-After`
+header is actually sent on 429s in practice, so the exponential fallback
+is the path that actually runs.
+
+---
+
+## Day 3 — duplicate-call detection checks before the executor runs, not after
+
+**Decided:** in each tool_use dispatch case, build a `name:args` signature
+from the validated (Zod-parsed) input and check it against a `Set<string>`
+*before* calling the executor; only add to the set and call out to Discogs
+if it's new.
+
+**Rejected alternative:** calling the executor first and only checking
+afterward whether to relay or discard the result.
+
+**Why:** the entire point is to skip the redundant network call on an
+exact repeat, not just hide its result after paying for it — checking
+after execution wastes the same rate-limit budget backoff is trying to
+protect.
+
+---
+
+## Day 3 — max-iterations cap throws, and `i` is declared outside the `for`
+
+**Decided:** `let i = 0` is declared before `for (; i < MAX_ITERATIONS;
+i++)`, so its final value is readable after the loop; if the loop exits by
+exhausting `MAX_ITERATIONS` rather than an early `break`, an `Error` is
+thrown.
+
+**Rejected alternative:** `console.log`-ing a warning and letting the
+script exit normally (exit code 0).
+
+**Why:** matches the failure signaling `discogsGet` already uses on
+exhausted retries — a runaway loop is a real failure, not just
+informational, and should propagate as one rather than exiting clean.

@@ -58,3 +58,22 @@ both runs, degrading gracefully on a real, unfixed external failure.
 message to the model rather than swallowing it (see DECISIONS.md) — this is
 exactly the failure mode that decision was made for, observed on the first
 real run, unprompted. Account-level fix still open; not a code bug.
+
+---
+
+## 2026-07-16 — Day 3: `get_price_suggestions` 404 still open, hardening doesn't interfere
+
+**Setup:** `src/loop.ts` post-hardening (Zod validation, 429 backoff, max-
+iterations cap, duplicate-call detection). Prompt: "Van Morrison, Astral
+Weeks, US 1968 original."
+
+**Observed:** Correctly identified release 3536289. `get_price_suggestions`
+still 404s with the same Day 2 seller-settings error — confirmed still open
+via a direct API call, unrelated to any code change. Model read the
+`is_error` result, didn't retry (nothing to retry, retrying wouldn't
+change a 404), and fell back to `get_release`'s marketplace stats for a
+price estimate, same as Day 2.
+
+**Implication:** the new hardening doesn't fight the existing error-recovery
+behavior — no duplicate-call false positive, no wasted retry against a
+non-retryable error.
