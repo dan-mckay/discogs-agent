@@ -77,3 +77,36 @@ price estimate, same as Day 2.
 **Implication:** the new hardening doesn't fight the existing error-recovery
 behavior — no duplicate-call false positive, no wasted retry against a
 non-retryable error.
+
+---
+
+## 2026-07-16 — Day 3 follow-up: 429 backoff works per-request, but a real burst still loses a third of requests
+
+**Setup:** `scripts/rate-limit-storm.ts`, fired directly against
+`src/discogs/client.ts` (no agent loop involved — isolating the retry logic
+itself). 90 concurrent `searchReleases` calls, well over the 60 req/min
+authenticated limit, added a `console.error` on each 429 to see the backoff
+happen instead of assuming it from the code.
+
+**Observed:** 60/90 requests eventually succeeded, 30/90 failed with
+`exhausted retries` after all 5 attempts, total run 36s. The log showed why:
+every in-flight request backs off independently, so after a 429 all of them
+wake up and retry in roughly the same window, collide with the rate limit
+again together, and back off together — visible as synchronized waves in
+the log (all retry-1 landing ~1-2s, all retry-2 ~2-3s, retry-3 ~4-5s, retry-4
+~8-9s, retry-5 ~16-17s). The `Math.random() * 1000` jitter spreads requests
+by at most 1s, which isn't enough to desync a burst this size across only 5
+retries — the requests that started the furthest behind in the queue never
+catch up before hitting the cap.
+
+**Implication:** the backoff logic is correct in isolation — it waits, it
+respects `Retry-After`, it doesn't crash — but it's a per-request retry, not
+a system-level rate limiter. It assumes it's the only thing calling the API.
+A burst of concurrent tool calls (e.g. several `Promise.all`'d tool
+executions in one agent turn) breaks that assumption and produces permanent
+failures for the requests queued behind the front of the pack, not just
+extra latency. A shared limiter (token bucket / request queue ahead of
+`discogsGet`, capping concurrency below 60/min) would fix this; not
+implemented — the agent's own tool-call pattern doesn't currently fire 90
+concurrent requests, so this is a known gap rather than an active bug, worth
+naming honestly rather than claiming the storm was "survived cleanly."

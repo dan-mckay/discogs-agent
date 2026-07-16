@@ -58,7 +58,7 @@ for (; i < MAX_ITERATIONS; i++) {
 
   const response = await client.messages.create(requestParams);
 
-  console.log(JSON.stringify(response, null, 2));
+  // console.log(JSON.stringify(response, null, 2));
 
   messages.push({ role: "assistant", content: response.content });
 
