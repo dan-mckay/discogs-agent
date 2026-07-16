@@ -68,6 +68,10 @@ async function discogsGet<T>(
         // calls to different endponts don't retry at the exact same instant
         2 ** i * 1000 + Math.random() * 1000; // 1s, 2s, 4s, 8s, 16s + jitter
 
+    console.error(
+      `[discogs] 429 on ${path}, retry ${i + 1}/5, waiting ${Math.round(delayMs)}ms`,
+    );
+
     //  Sleep for the delay
     await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
