@@ -37,7 +37,7 @@ run indefinitely, and every iteration is a real, billed API call. `10` is a
 placeholder, not a tuned number — deliberately generous headroom for a
 task that should only ever need 1–3 tool calls. This is meant to be
 replaced by a cap set from real measured turn counts once the eval harness
-(Day 8–9) exists, not treated as a considered constant.
+(Day 7–8) exists, not treated as a considered constant.
 
 ---
 
