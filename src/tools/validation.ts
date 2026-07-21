@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-// This is used to limit the amount of results from the master versions call
-export const MASTER_VERSIONS_PAGE_CAP = 50;
+// This is used to limit the amount of results from a given call
+export const PAGE_CAP = 50;
 
 export const GetReleaseInputSchema = z.object({
   release_id: z.number().int().positive(),
@@ -15,7 +15,7 @@ export const SearchReleasesInputSchema = z.object({
   query: z.string(),
   type: z.enum(["release", "master"]).optional(),
   page: z.number().int().positive().optional(),
-  per_page: z.number().int().positive().optional(),
+  per_page: z.number().int().positive().max(PAGE_CAP).optional(),
 });
 
 export const GetMasterVersionsInputSchema = z.object({
@@ -23,12 +23,7 @@ export const GetMasterVersionsInputSchema = z.object({
   country: z.string().optional(),
   format: z.string().optional(),
   page: z.number().int().positive().optional(),
-  per_page: z
-    .number()
-    .int()
-    .positive()
-    .max(MASTER_VERSIONS_PAGE_CAP)
-    .optional(),
+  per_page: z.number().int().positive().max(PAGE_CAP).optional(),
 });
 
 export type GetReleaseInput = z.infer<typeof GetReleaseInputSchema>;

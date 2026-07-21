@@ -13,11 +13,7 @@ export interface DiscogsSearchResult {
   format?: string[];
   label?: string[];
   catno?: string;
-  barcode?: string[];
-  genre?: string[];
-  style?: string[];
   master_id?: number;
-  resource_url: string;
 }
 
 export interface DiscogsSearchResponse {
@@ -46,8 +42,6 @@ export interface DiscogsRelease {
   year?: number;
   country?: string;
   released?: string;
-  genres?: string[];
-  styles?: string[];
   labels: { name: string; catno: string }[];
   formats: {
     name: string;
@@ -56,10 +50,10 @@ export interface DiscogsRelease {
     text?: string;
   }[];
   identifiers?: { type: string; value: string; description?: string }[];
-  notes?: string;
   master_id?: number;
   community?: { have: number; want: number };
-  tracklist: { position: string; title: string; duration?: string }[];
+  num_for_sale: number;
+  lowest_price: number | null;
 }
 
 // ---- masters/{id}/versions ----

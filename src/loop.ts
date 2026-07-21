@@ -13,6 +13,7 @@ import {
   SearchReleasesInputSchema,
   GetMasterVersionsInputSchema,
 } from "./tools/validation.js";
+import { pruneMessages } from "./context/prune.js";
 
 // Quiet flag gets rid of some spam logs
 config({ quiet: true });
@@ -23,7 +24,7 @@ const client = new Anthropic();
 const MAX_ITERATIONS = 10;
 // Tracks name + args signatures of tool calls already made in a session —
 // catches the model repeating an identical call instead of trying something new
-const seenCalls = new Set<string>();
+const seenCalls = new Map<string, string>();
 
 const messages: Anthropic.MessageParam[] = [
   {
@@ -35,22 +36,23 @@ const messages: Anthropic.MessageParam[] = [
 
 const toolAlreadyCalled = (
   toolUseId: string,
+  content: string,
 ): Anthropic.Messages.ToolResultBlockParam => {
   return {
     type: "tool_result",
     tool_use_id: toolUseId,
-    content:
-      "You already called this exact tool with these exact arguments. Use the prior result, or change your approach.",
-    is_error: true,
+    content,
+    is_error: false,
   };
 };
 
 let i = 0;
 for (; i < MAX_ITERATIONS; i++) {
+  const prunedMessages = pruneMessages(messages);
   const requestParams = {
     model: "claude-sonnet-4-5-20250929",
     max_tokens: 1024,
-    messages: messages,
+    messages: prunedMessages,
     tools: discogsTools,
     system:
       "An agent to identify from a hazy input of a music release, finds and returns its release version and estimated value on discogs.com. Tools: entry point is 'search_releases' which takes the input and returns a release_id. The next tool is get_master_versions which is the most demanding and returns a list of pressings, each with its own release_id and should only be used when a master relase has too many pressings that need to be narrowed down. You can then search for an exact release document by using get_release and also price suggestions using get_price_suggestions with the release_id. Disambiguation policy: State assumptions and proceed — pick the most likely candidate, explicitly tell the user which one and why, let them correct it. The final answer should contain which release was identified (title/pressing/catalog no.), the release_id used, and the price. The price can be reported as a single VG+ number with a small range across a couple of nearby grades for comparison",
@@ -90,6 +92,10 @@ for (; i < MAX_ITERATIONS; i++) {
       .map(async (block): Promise<Anthropic.Messages.ToolResultBlockParam> => {
         let content: string;
         let signature: string;
+        console.log("-----------------------------------");
+        console.log(block.name);
+        console.log(block.input);
+        console.log("-----------------------------------");
         try {
           switch (block.name) {
             case "get_release": {
@@ -99,7 +105,10 @@ for (; i < MAX_ITERATIONS; i++) {
               }
               signature = `${block.name}:${JSON.stringify(parsed.data)}`;
               if (seenCalls.has(signature)) {
-                return toolAlreadyCalled(block.id);
+                return toolAlreadyCalled(
+                  block.id,
+                  seenCalls.get(signature) as string,
+                );
               }
               content = await getDiscogsRelease(parsed.data);
               break;
@@ -113,7 +122,10 @@ for (; i < MAX_ITERATIONS; i++) {
               }
               signature = `${block.name}:${JSON.stringify(parsed.data)}`;
               if (seenCalls.has(signature)) {
-                return toolAlreadyCalled(block.id);
+                return toolAlreadyCalled(
+                  block.id,
+                  seenCalls.get(signature) as string,
+                );
               }
               content = await getDiscogsPriceSuggestions(parsed.data);
               break;
@@ -125,7 +137,10 @@ for (; i < MAX_ITERATIONS; i++) {
               }
               signature = `${block.name}:${JSON.stringify(parsed.data)}`;
               if (seenCalls.has(signature)) {
-                return toolAlreadyCalled(block.id);
+                return toolAlreadyCalled(
+                  block.id,
+                  seenCalls.get(signature) as string,
+                );
               }
               content = await searchDiscogsReleases(parsed.data);
               break;
@@ -139,7 +154,10 @@ for (; i < MAX_ITERATIONS; i++) {
               }
               signature = `${block.name}:${JSON.stringify(parsed.data)}`;
               if (seenCalls.has(signature)) {
-                return toolAlreadyCalled(block.id);
+                return toolAlreadyCalled(
+                  block.id,
+                  seenCalls.get(signature) as string,
+                );
               }
               content = await getDiscogsMasterVersions(parsed.data);
               break;
@@ -147,10 +165,16 @@ for (; i < MAX_ITERATIONS; i++) {
             default:
               throw new Error(`Unknown tool: ${block.name}`);
           }
-
-          seenCalls.add(signature);
+          console.log("-----------------------------------");
+          console.log(content.length);
+          console.log({ isError: false });
+          console.log("-----------------------------------");
+          seenCalls.set(signature, content);
           return { type: "tool_result", tool_use_id: block.id, content };
         } catch (err) {
+          console.log("-----------------------------------");
+          console.log({ isError: true });
+          console.log("-----------------------------------");
           return {
             type: "tool_result",
             tool_use_id: block.id,
