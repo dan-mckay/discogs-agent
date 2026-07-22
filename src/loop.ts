@@ -14,17 +14,20 @@ import {
   GetMasterVersionsInputSchema,
 } from "./tools/validation.js";
 import { pruneMessages } from "./context/prune.js";
+import { logStep } from "./governance/meter.js";
+import { DEFAULT_MODEL } from "./governance/pricing.js";
 
 // Quiet flag gets rid of some spam logs
 config({ quiet: true });
 
 const client = new Anthropic();
-
 // How many times the agent loop should run
 const MAX_ITERATIONS = 10;
 // Tracks name + args signatures of tool calls already made in a session —
 // catches the model repeating an identical call instead of trying something new
 const seenCalls = new Map<string, string>();
+// Used for ID when logging one full run of the loop
+const taskId = crypto.randomUUID();
 
 const messages: Anthropic.MessageParam[] = [
   {
@@ -50,7 +53,7 @@ let i = 0;
 for (; i < MAX_ITERATIONS; i++) {
   const prunedMessages = pruneMessages(messages);
   const requestParams = {
-    model: "claude-sonnet-4-5-20250929",
+    model: DEFAULT_MODEL,
     max_tokens: 1024,
     messages: prunedMessages,
     tools: discogsTools,
@@ -61,6 +64,13 @@ for (; i < MAX_ITERATIONS; i++) {
   // console.log(JSON.stringify(requestParams, null, 2));
 
   const response = await client.messages.create(requestParams);
+
+  logStep({
+    taskId,
+    step: i,
+    model: DEFAULT_MODEL,
+    usage: response.usage,
+  });
 
   console.log(JSON.stringify(response.usage));
 
