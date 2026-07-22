@@ -135,3 +135,167 @@ script exit normally (exit code 0).
 **Why:** matches the failure signaling `discogsGet` already uses on
 exhausted retries — a runaway loop is a real failure, not just
 informational, and should propagate as one rather than exiting clean.
+
+---
+
+## Day 4 — `get_master_versions` refuses and nudges rather than silently truncating
+
+**Decided:** when `masterVersions.pagination.items > PAGE_CAP` and neither
+`country` nor `format` was supplied, the executor throws (surfaced as an
+`is_error` tool_result) instead of returning page 1 silently.
+
+**Rejected alternative:** silently capping to `PAGE_CAP` and returning
+whatever fits, or auto-picking a country/format filter on the model's
+behalf.
+
+**Why:** silently truncating a versions list with hundreds of pressings
+would hide missing candidates from the model with no signal anything was
+cut — a real hazard for pressing-level identification, where the correct
+answer might be in the truncated tail. Feeding the constraint back as an
+error lets the model self-correct (add a filter) using Day 3's existing
+error-recovery path, instead of adding a second, parallel
+truncation-notice mechanism.
+
+---
+
+## Day 4 — payload trimming keeps only the fields the task actually reads
+
+**Decided:** `trimDiscogsRelease` and `trimDiscogsSearchResult`
+(`src/tools/executors.ts`) whitelist a fixed small field set — 13 fields
+for `get_release`, 9 for `search_releases` — dropping `notes`, `genres`,
+`styles`, `tracklist`, and untyped blobs like `images`/`videos`/
+`companies`.
+
+**Rejected alternative:** passing the raw Discogs API response straight
+through.
+
+**Why:** the nightmare-case measurement showed the untrimmed `get_release`
+payload was the single largest contributor to turn-4 token growth (that
+turn's delta dropped 69% once trimmed). None of the dropped fields are
+used for pressing-level disambiguation (catalog number, format, country,
+label, community stats) — they're pure token cost with no
+decision-making value for this task.
+
+---
+
+## Day 4 — `pruneMessages` stubs stale tool_result content, exempts only the newest message
+
+**Decided:** `pruneMessages` (`src/context/prune.ts`) walks the full
+`messages` array on every request and replaces any `tool_result` content
+over `CONTENT_LIMIT` (2000 chars) with a short placeholder string —
+except in the single most recent message, which always passes through
+unmodified.
+
+**Rejected alternative:** a staleness window (e.g. exempt the last N
+turns) or pruning by tool name/age instead of raw size.
+
+**Why:** because every API request resends the full history, a large
+tool_result is repaid on every subsequent turn until something removes
+it — that's the mechanism behind the observed cumulative blowup (72,459
+tokens over 4 turns for one unpruned run). Stubbing by size is the
+simplest rule that captures "this was expensive and the model has
+already acted on it"; exempting only the newest message, not a window,
+keeps the rule to one condition instead of two. The accepted cost: this
+can't control the *current* turn's peak size — confirmed by a follow-up
+measurement — so peak control is payload trimming's job, not pruning's.
+
+---
+
+## Day 4 — `seenCalls` becomes `Map<string, string>` and replays the real result instead of erroring
+
+**Decided:** `seenCalls` (`src/loop.ts`) stores `signature → content` and,
+on an exact-duplicate tool call, returns the stored real content as a
+normal (non-error) `tool_result` instead of Day 3's original
+`is_error: true` "you already called this" nudge.
+
+**Rejected alternative:** keeping the Day 3 `Set`-based behavior as-is.
+
+**Why:** a second-model review caught that Day 3's dedup nudge ("use the
+prior result") and Day 4's pruning made contradictory assumptions about
+the same history — pruning can stub out the prior result before the
+model tries to reuse it, so the nudge points at data that may no longer
+exist in the model's view. Replaying the actual content sidesteps the
+conflict: a replayed result re-enters as the newest message, so it's
+exempt from pruning again rather than resolving to a stub. (Not caught
+firing live across the runs tested — the fix is justified by the
+architectural conflict, not an observed failure.)
+
+---
+
+## Day 4 — measure cumulative / peak / turn-count, not per-turn token deltas
+
+**Decided:** context-management levers are evaluated on three separate
+numbers per run — cumulative input tokens (sum across all turns = actual
+$ cost), peak single-turn input tokens (= context-window safety margin),
+and turn count (= latency) — not the per-turn token delta used in the
+initial Day 4 measurement.
+
+**Rejected alternative:** reading per-turn `input_tokens` deltas as the
+cost signal (the original approach).
+
+**Why:** per-turn deltas only looked like a valid proxy because turn
+count happened to be constant (4) across the first three measured runs;
+once pruning made turn count variable, that stopped holding, and a run
+that "looked chaotic" on per-turn deltas was actually fine on the metric
+that matters (final-turn residency 7,656 vs. 40,703+ unpruned). A
+second-model review caught this before it produced a wrong conclusion
+about pruning "not working." This metric discipline carries forward
+directly into Day 5's compaction work and Day 7–8's eval harness — same
+three numbers, not ad hoc token-reading.
+
+---
+
+## Day 5 — `getCostInUsd` throws on an unpriced model instead of defaulting to $0
+
+**Decided:** `getCostInUsd` (`src/governance/pricing.ts`) throws when
+`model` has no entry in the `modelPricing` table, rather than falling
+back to a zero cost or omitting `cost_usd` from the log line.
+
+**Rejected alternative:** default to `{ input: 0, output: 0 }` (or skip
+the field) so a missing price never blocks the log write.
+
+**Why:** a `$0` entry is worse than no entry — it looks like a complete,
+valid record while silently understating the exact number this whole
+day exists to produce. `noUncheckedIndexedAccess` already forces the
+`undefined` case to be handled at the type level; throwing turns that
+into a loud, immediate signal that an unpriced model reached production
+code, matching how Day 3's validation/backoff/iteration-cap decisions
+already treat real failures as failures, not silent degradations.
+
+---
+
+## Day 5 — `meter.ts` streams one NDJSON line per step instead of writing one summary object at the end
+
+**Decided:** `logStep` (`src/governance/meter.ts`) opens a persistent
+`fs.createWriteStream(..., { flags: "a" })` at module load and appends
+one JSON line immediately after each `client.messages.create()` call.
+
+**Rejected alternative:** accumulate step records in memory and write a
+single JSON array/object per task once the loop finishes.
+
+**Why:** Day 3's `MAX_ITERATIONS` cap literally throws when a run
+doesn't resolve — a crash mid-run is a designed-for outcome in this
+codebase, not an edge case to ignore. Writing once at the end would mean
+the runs most worth measuring (the ones that hit a cap, error out, or
+get killed) leave zero cost record behind. Streamed NDJSON means every
+completed step is durably on disk before the next one starts, regardless
+of how the run ends.
+
+---
+
+## Day 5 — `src/runtime/` renamed to `src/governance/` before any code landed beyond the empty directory
+
+**Decided:** the directory PLAN.md originally sketched as `runtime/` is
+`src/governance/` instead; PLAN.md's target layout and prose references
+were updated to match.
+
+**Rejected alternative:** keeping the name `runtime/` as originally
+planned.
+
+**Why:** "runtime" describes any code that executes — it says nothing
+about what this directory is actually for. PLAN.md's own prose already
+has the precise term: Section 2 calls this "a small governance runtime,"
+and Day 9's line item is "governance runtime: budgets + routing." Naming
+the directory after the term the plan already uses beats inventing new
+vocabulary, and the rename was free — made while the directory held
+nothing but one file (`meter.ts`), which moved with it.
